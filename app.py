@@ -1,30 +1,38 @@
+
 """LyricLens AI - backend. One file on purpose: easy to read and explain in a viva.
 
 Flow: validate input -> injection scan -> token check/chunk -> budget check -> model selection
       -> Model A analysis (JSON + schema) -> Model B verification -> compare -> policy engine
       -> authorization -> SQLite save -> audit log -> response
 """
-import os, re, json, time, hashlib, sqlite3, difflib, requests
+import os, re, json, time, hashlib, sqlite3, difflib, tempfile, requests
 from flask import Flask, request, jsonify, send_from_directory
 try:
     from dotenv import load_dotenv; load_dotenv()
 except ImportError:
     pass
 
-app = Flask(__name__, static_folder="static")
-DB = os.getenv("DB_PATH", "lyriclens.db")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "static"))
+app.url_map.strict_slashes = False
+DEFAULT_DB = (
+    os.path.join(tempfile.gettempdir(), "lyriclens.db")
+    if (os.getenv("VERCEL") or not os.access(BASE_DIR, os.W_OK))
+    else os.path.join(BASE_DIR, "lyriclens.db")
+)
+DB = os.getenv("DB_PATH", DEFAULT_DB)
 MAX_INPUT_TOKENS = int(os.getenv("MAX_INPUT_TOKENS", "800"))   # above this -> chunking
 RETRIES = 2                                                     # per provider
 SCHEMA_RETRIES = 3                                              # per structured call
 
-# ---------- 1. Model registry (3 providers; llama on Groq is open-weight) ----------
+# ---------- 1. Model registry (3 providers; open-weight model on Groq) ----------
 MODELS = {
-    "llama":  {"provider": "groq",   "name": "llama-3.1-8b-instant", "env": "GROQ_API_KEY",
+    "llama":  {"provider": "groq",   "name": "openai/gpt-oss-20b", "env": "GROQ_API_KEY",
                "url": "https://api.groq.com/openai/v1/chat/completions", "price": 0.0001},
-    "gpt":    {"provider": "openai", "name": "gpt-4o-mini",          "env": "OPENAI_API_KEY",
+    "gpt":    {"provider": "openai", "name": "gpt-4o-mini",        "env": "OPENAI_API_KEY",
                "url": "https://api.openai.com/v1/chat/completions", "price": 0.0006},
-    "gemini": {"provider": "google", "name": "gemini-1.5-flash",     "env": "GEMINI_API_KEY",
-               "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+    "gemini": {"provider": "google", "name": "gemini-3.5-flash-lite", "env": "GEMINI_API_KEY",
+               "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
                "price": 0.0003},
 }  # price = estimated USD per 1k tokens (input+output blended, simplified)
 
@@ -45,10 +53,12 @@ Example: lyrics "I love sunny days" -> {"explicit":false,"hate_speech":false,"se
 
 # ---------- 3. Database ----------
 def db():
+    if not os.path.exists(DB):
+        init_db()
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
 
 def init_db():
-    c = db()
+    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
     c.executescript("""
     CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, hash TEXT UNIQUE, title TEXT, artist TEXT,
         declared_rating TEXT, verdict TEXT, status TEXT, details TEXT, reviewer_note TEXT, created TEXT);
@@ -122,11 +132,11 @@ def call_model(key, user_msg, role, lyrics, simulate):
         if m["provider"] == "google":
             r = requests.post(m["url"] + "?key=" + api_key, timeout=20, json={
                 "contents": [{"parts": [{"text": SYSTEM_PROMPT + "\n\n" + user_msg}]}],
-                "generationConfig": {"temperature": 0, "topP": 0.9, "maxOutputTokens": 600}})
+                "generationConfig": {"temperature": 0, "topP": 0.9, "maxOutputTokens": 1200}})
             r.raise_for_status(); d = r.json()
             return d["candidates"][0]["content"]["parts"][0]["text"], d.get("usageMetadata", {}).get("totalTokenCount", tokens(user_msg))
         r = requests.post(m["url"], timeout=20, headers={"Authorization": "Bearer " + api_key}, json={
-            "model": m["name"], "temperature": 0, "top_p": 0.9, "max_tokens": 600,
+            "model": m["name"], "temperature": 0, "top_p": 0.9, "max_tokens": 1200,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_msg}]})
         r.raise_for_status(); d = r.json()
         return d["choices"][0]["message"]["content"], d["usage"]["total_tokens"]
@@ -320,7 +330,10 @@ def api_budget():
     c = db(); c.execute("UPDATE settings SET value=? WHERE key='budget'", (str(v),)); c.commit(); c.close(); return jsonify(budget=v)
 
 @app.get("/")
-def home(): return send_from_directory("static" if os.path.exists("static/index.html") else ".", "index.html")
+def home():
+    static_dir = os.path.join(BASE_DIR, "static")
+    directory = static_dir if os.path.exists(os.path.join(static_dir, "index.html")) else BASE_DIR
+    return send_from_directory(directory, "index.html")
 
 init_db()
 if __name__ == "__main__":
