@@ -1,0 +1,22 @@
+# Environment & secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local SQLite database
+*.db
+
+# IDE & local tooling
+.vscode/
+.zencoder/
+.zenflow/
+
+# Unrelated files in workspace
+headline-verifier/
+script.js
+style.css
+static-server.js
+_.env.example

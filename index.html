@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LyricLens AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#d9dcc3;--ink:#1f2a1d;--green:#50704a;--deep:#2f4a2d;--line:#b9be9f;--card:#e6e8d3;--bad:#9a3b2e;--warn:#9a7a1e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 40px}
+nav .logo{display:grid;grid-template-columns:repeat(2,9px);gap:3px}
+nav .logo i{width:9px;height:9px;border-radius:50%;background:var(--deep)}
+nav a{margin:0 18px;color:var(--ink);text-decoration:none;font-size:13px}
+.pill{border:1px solid var(--deep);border-radius:99px;padding:7px 18px;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.pill.fill{background:var(--deep);color:#eef0dc}
+.hero{display:grid;grid-template-columns:260px 1fr 180px;gap:30px;align-items:center;padding:30px 40px 50px;min-height:520px}
+.hero h1{font:400 clamp(90px,15vw,200px)/.88 Anton,Impact,sans-serif;color:var(--green);margin:0;letter-spacing:-.5px;text-transform:uppercase}
+.hero h2{font-size:30px;font-weight:500;line-height:1.1;margin:0 0 14px}
+.hero p{margin:0 0 22px;color:#43503f;max-width:230px}
+.feat{display:grid;gap:26px}.feat div{display:flex;gap:12px;align-items:center;font-size:13px}
+.feat b{width:34px;height:34px;border:1px solid var(--deep);border-radius:50%;display:grid;place-items:center;color:var(--deep)}
+main{padding:20px 40px 60px;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+h3{margin:0 0 14px;font:400 26px Anton,Impact,sans-serif;color:var(--green);text-transform:uppercase;letter-spacing:.5px}
+label{display:block;font-size:12px;margin:10px 0 4px;color:#43503f}
+input,textarea,select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#f1f2e3;font:inherit;color:var(--ink)}
+textarea{min-height:130px;resize:vertical}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.tag{display:inline-block;padding:2px 11px;border-radius:99px;font-size:12px;border:1px solid var(--deep);margin:0 6px 6px 0}
+.v-CLEARED{background:var(--deep);color:#eef0dc}.v-BLOCKED{background:var(--bad);color:#fff;border-color:var(--bad)}
+.v-RESTRICTED,.v-NEEDS_REVIEW{background:var(--warn);color:#fff;border-color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.msg{padding:10px 12px;border-radius:10px;background:#f1f2e3;margin:8px 0;font-size:13px}
+.msg.err{border-left:4px solid var(--bad)}.msg.ok{border-left:4px solid var(--green)}
+.wide{grid-column:1/-1}.muted{color:#5d6a58;font-size:12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+@media(max-width:900px){.hero{grid-template-columns:1fr}main{grid-template-columns:1fr}nav a{display:none}}
+</style>
+</head>
+<body>
+<nav><div class="logo"><i></i><i></i><i></i><i></i></div>
+  <div><a href="#analyze">Analyze</a><a href="#reports">Reports</a><a href="#audit">Audit log</a></div>
+  <button class="pill" onclick="location.href='#analyze'">Get started</button></nav>
+
+<section class="hero">
+  <div><h2>Listen closer to every lyric.</h2>
+    <p>Three AI models check each song for explicit, hateful and sensitive content before it is released.</p>
+    <button class="pill fill" onclick="location.href='#analyze'">Analyze a song</button></div>
+  <h1>Lyric<br>Lens<br>Audit</h1>
+  <div class="feat">
+    <div><b>1</b>Two models cross-check</div><div><b>2</b>Rules decide, not AI</div><div><b>3</b>Humans review doubts</div></div>
+</section>
+
+<main>
+  <section class="card" id="analyze">
+    <h3>Analyze a song</h3>
+    <div class="row"><div><label>Title</label><input id="title"></div><div><label>Artist</label><input id="artist"></div></div>
+    <label>Lyrics</label><textarea id="lyrics"></textarea>
+    <label>Audio transcript (optional, checks lyrics against audio)</label><textarea id="transcript" style="min-height:60px"></textarea>
+    <div class="row"><div><label>Declared rating</label><select id="declared"><option>unknown</option><option>clean</option><option>explicit</option></select></div>
+      <div><label>Your role</label><select id="role"><option>uploader</option><option>reviewer</option></select></div></div>
+    <label>Failure test (for demo)</label>
+    <select id="sim"><option value="">None</option><option value="bad_json_once">Bad JSON once (retry works)</option><option value="bad_json">Bad JSON always (safe failure)</option>
+      <option value="provider_fail">Provider outage (fallback)</option><option value="disagree">Force model disagreement</option></select>
+    <p><button class="pill fill" id="go" onclick="analyze()">Run analysis</button></p>
+    <div class="muted" id="usage"></div>
+    <label>AI budget in USD</label>
+    <div class="row"><input id="budget" type="number" step="0.001"><button class="pill" onclick="setBudget()">Set budget</button></div>
+  </section>
+
+  <section class="card"><h3>Result</h3><div id="result"><p class="muted">Run an analysis to see the verdict, model comparison and workflow steps.</p></div></section>
+
+  <section class="card wide" id="reports"><h3>Saved reports</h3><div id="reportlist"></div></section>
+  <section class="card wide" id="audit"><h3>Audit log</h3><div id="auditlist"></div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hdr = () => ({"Content-Type":"application/json","X-Role":$("role").value});
+
+async function analyze(){
+  $("go").disabled = true; $("result").innerHTML = '<p class="muted">Working through the pipeline...</p>';
+  const body = {title:$("title").value, artist:$("artist").value, lyrics:$("lyrics").value,
+    audio_transcript:$("transcript").value, declared_rating:$("declared").value, simulate:$("sim").value};
+  try{
+    const r = await fetch("/api/analyze",{method:"POST",headers:hdr(),body:JSON.stringify(body)}); render(await r.json(), r.status);
+  }catch(e){ $("result").innerHTML = '<div class="msg err">Cannot reach the server.</div>'; }
+  $("go").disabled = false; refresh();
+}
+
+function steps(t){ return t ? `<h4>Workflow steps</h4><table><tr><th>Stage</th><th>Model</th><th>Status</th><th>Detail</th></tr>${
+  t.map(e=>`<tr><td>${esc(e.stage)}</td><td>${esc(e.model)}</td><td>${esc(e.status)}</td><td>${esc(e.detail)}</td></tr>`).join("")}</table>` : ""; }
+
+function render(d, code){
+  let h = "";
+  if(d.status === "OK"){
+    const a = d.analysis, tags = [a.explicit && "explicit", a.hate_speech && "hate speech", ...a.sensitive_topics].filter(Boolean);
+    h += `<p><span class="tag v-${d.verdict}">${d.verdict.replace("_"," ")}</span> report #${d.id} saved</p>`;
+    h += `<p>Sentiment: <b>${a.sentiment}</b> &middot; Models: ${d.models.join(" + ")} &middot; Cost: $${d.cost} &middot; Chunks: ${d.chunks}</p>`;
+    h += `<p>${tags.length ? tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("") : '<span class="muted">No supported findings.</span>'}</p>`;
+    h += `<p class="muted">Model agreement: ${d.disagreements.length ? "disagree on " + d.disagreements.join(", ") : "full agreement"}${d.audio_similarity!=null ? " &middot; audio match " + (d.audio_similarity*100).toFixed(0) + "%" : ""}</p>`;
+    d.reasons.forEach(r => h += `<div class="msg err">${esc(r)}</div>`);
+    if(a.evidence.length) h += `<h4>Evidence from lyrics</h4>` + a.evidence.map(e=>`<div class="msg">${esc(e.label)}: "${esc(e.quote)}"</div>`).join("");
+  } else {
+    h += `<div class="msg err"><b>${esc(d.status || "ERROR")}</b> (HTTP ${code}) ${esc(d.message || d.error || "")}</div>`;
+    if(d.missing) h += `<p>Missing: ${d.missing.map(esc).join(", ")}</p>`;
+  }
+  $("result").innerHTML = h + steps(d.trail);
+}
+
+async function refresh(){
+  const [reps, aud, use] = await Promise.all([fetch("/api/reports").then(r=>r.json()), fetch("/api/audit").then(r=>r.json()), fetch("/api/usage").then(r=>r.json())]);
+  $("usage").textContent = `Used $${use.spent} of $${use.budget} - ${use.tokens} tokens`; if(document.activeElement !== $("budget")) $("budget").value = use.budget;
+  $("reportlist").innerHTML = reps.length ? `<table><tr><th>#</th><th>Song</th><th>Verdict</th><th>Status</th><th></th></tr>${reps.map(r=>`<tr><td>${r.id}</td><td>${esc(r.title)} - ${esc(r.artist)}</td>
+    <td><span class="tag v-${r.verdict}">${r.verdict}</span></td><td>${r.status}</td><td>${r.status==="PENDING_REVIEW" ? `<button class="pill" onclick="review(${r.id},'CLEARED')">Clear</button> <button class="pill" onclick="review(${r.id},'BLOCKED')">Block</button>` : ""}</td></tr>`).join("")}</table>` : '<p class="muted">No reports yet. Analyze a song to create one.</p>';
+  $("auditlist").innerHTML = `<table><tr><th>Time</th><th>Report</th><th>Stage</th><th>Model</th><th>Status</th><th>Tokens</th><th>Detail</th></tr>${aud.map(a=>`<tr><td>${a.ts}</td><td>${a.report_id ?? "-"}</td><td>${esc(a.stage)}</td><td>${esc(a.model)}</td><td>${esc(a.status)}</td><td>${a.tokens}</td><td>${esc(a.detail)}</td></tr>`).join("")}</table>`;
+}
+async function review(id, decision){
+  const r = await fetch(`/api/reports/${id}/review`,{method:"POST",headers:hdr(),body:JSON.stringify({decision})}); const d = await r.json();
+  if(!r.ok) alert(d.error); refresh();
+}
+async function setBudget(){
+  await fetch("/api/budget",{method:"POST",headers:hdr(),body:JSON.stringify({budget:parseFloat($("budget").value)})}); refresh();
+}
+refresh();
+</script>
+</body>
+</html>
