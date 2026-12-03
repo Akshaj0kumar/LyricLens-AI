@@ -57,6 +57,37 @@
       font-size: 13px
     }
 
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap
+    }
+
+    .model-pick {
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .model-pick label {
+      margin: 0;
+      font-size: 12px;
+      color: #43503f;
+      white-space: nowrap
+    }
+
+    .model-pick select {
+      width: auto;
+      border: 1px solid var(--deep);
+      border-radius: 99px;
+      padding: 6px 14px;
+      background: #eef0dc;
+      font-size: 13px;
+      color: var(--ink);
+      cursor: pointer
+    }
+
     .pill {
       border: 1px solid var(--deep);
       border-radius: 99px;
@@ -263,7 +294,16 @@
         grid-template-columns: 1fr
       }
 
+      nav {
+        padding: 16px 20px;
+        gap: 10px
+      }
+
       nav a {
+        display: none
+      }
+
+      .model-pick label {
         display: none
       }
     }
@@ -274,7 +314,18 @@
   <nav>
     <div class="logo"><i></i><i></i><i></i><i></i></div>
     <div><a href="#analyze">Analyze</a><a href="#reports">Reports</a><a href="#audit">Audit log</a></div>
-    <button class="pill" onclick="location.href='#analyze'">Get started</button>
+    <div class="nav-right">
+      <div class="model-pick">
+        <label for="modelSelect">Output API</label>
+        <select id="modelSelect" aria-label="Select API model for output">
+          <option value="">Auto (All 3 APIs)</option>
+          <option value="llama">Groq · gpt-oss-20b</option>
+          <option value="gpt">OpenAI · gpt-4o-mini</option>
+          <option value="gemini">Google · gemini-3.5-flash-lite</option>
+        </select>
+      </div>
+      <button class="pill" onclick="location.href='#analyze'">Get started</button>
+    </div>
   </nav>
 
   <section class="hero">
@@ -353,7 +404,8 @@
       $("go").disabled = true; $("result").innerHTML = '<p class="muted">Working through the pipeline...</p>';
       const body = {
         title: $("title").value, artist: $("artist").value, lyrics: $("lyrics").value,
-        audio_transcript: $("transcript").value, declared_rating: $("declared").value, simulate: $("sim").value
+        audio_transcript: $("transcript").value, declared_rating: $("declared").value, simulate: $("sim").value,
+        preferred_model: $("modelSelect").value
       };
       try {
         const r = await fetch("/api/analyze", { method: "POST", headers: hdr(), body: JSON.stringify(body) }); render(await r.json(), r.status);
@@ -369,8 +421,10 @@
       let h = "";
       if (d.status === "OK") {
         const a = d.analysis, tags = [a.explicit && "explicit", a.hate_speech && "hate speech", ...a.sensitive_topics].filter(Boolean);
+        const fbNote = d.requested_model && d.requested_model !== d.models[0] ? ` (requested ${esc(d.requested_model)}, fell back to ${esc(d.models[0])})` : "";
         h += `<p><span class="tag v-${d.verdict}">${d.verdict.replace("_", " ")}</span> report #${d.id} saved</p>`;
-        h += `<p>Sentiment: <b>${a.sentiment}</b> &middot; Models: ${d.models.join(" + ")} &middot; Cost: $${d.cost} &middot; Chunks: ${d.chunks}</p>`;
+        h += `<p>Sentiment: <b>${a.sentiment}</b> &middot; Output model: <b>${esc(d.models[0])}</b>${fbNote} &middot; Models: ${d.models.map(esc).join(" + ")} &middot; Cost: $${d.cost} &middot; Chunks: ${d.chunks}</p>`;
+        if (a.summary) h += `<p>${esc(a.summary)}</p>`;
         h += `<p>${tags.length ? tags.map(t => `<span class="tag">${esc(t)}</span>`).join("") : '<span class="muted">No supported findings.</span>'}</p>`;
         h += `<p class="muted">Model agreement: ${d.disagreements.length ? "disagree on " + d.disagreements.join(", ") : "full agreement"}${d.audio_similarity != null ? " &middot; audio match " + (d.audio_similarity * 100).toFixed(0) + "%" : ""}</p>`;
         d.reasons.forEach(r => h += `<div class="msg err">${esc(r)}</div>`);

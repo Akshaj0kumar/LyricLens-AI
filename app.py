@@ -262,7 +262,12 @@ def api_analyze():
         trail.add("input", "clarify", "missing: " + ", ".join(missing)); trail.flush()
         return jsonify(status="NEEDS_CLARIFICATION", missing=missing, message="Please provide: " + ", ".join(missing)), 422
     declared, transcript, simulate = d.get("declared_rating", "unknown"), (d.get("audio_transcript") or "").strip(), d.get("simulate", "")
-    h = hashlib.sha256((title + artist + lyrics).lower().encode()).hexdigest()
+    preferred_model = (d.get("preferred_model") or "").strip().lower()
+    if preferred_model == "auto": preferred_model = ""
+    if preferred_model and preferred_model not in MODELS:
+        return jsonify(error="unknown model: " + preferred_model), 400
+    cache_key = (title + artist + lyrics + ("|" + preferred_model if preferred_model else "")).lower()
+    h = hashlib.sha256(cache_key.encode()).hexdigest()
     c = db(); old = c.execute("SELECT * FROM reports WHERE hash=?", (h,)).fetchone(); c.close()
     if old:                                                        # duplicate = cache hit, no new cost, no second record
         trail.add("duplicate", "blocked", "report #%d exists" % old["id"]); trail.flush(old["id"])
@@ -270,11 +275,19 @@ def api_analyze():
     injected = bool(INJECTION.search(lyrics))
     if injected: trail.add("security", "warn", "injection pattern found; lyrics treated as data only")
     tok = tokens(lyrics)
-    order, why = pick_models(tok); trail.add("model_selection", "ok", why + " -> " + ",".join(order))
+    order, why = pick_models(tok)
+    if preferred_model:
+        order = [preferred_model] + [k for k in order if k != preferred_model]
+        why = "user selected %s as primary output model" % preferred_model
+    trail.add("model_selection", "ok", why + " -> " + ",".join(order))
     est = lambda keys: tok * 2 / 1000 * sum(MODELS[k]["price"] for k in keys[:2]) + 0.0001
     left = get_budget() - spent()
     if est(order) > left:                                          # Task 9: reduce processing, else refuse
-        order = ["llama", "gemini", "gpt"]; trail.add("budget", "downgrade", "premium too costly; using cheapest models")
+        cheapest = sorted(MODELS, key=lambda k: MODELS[k]["price"])
+        order = ([preferred_model] if preferred_model else []) + [k for k in cheapest if k != preferred_model]
+        detail = ("keeping selected model first and using the cheapest verifier"
+                  if preferred_model else "premium too costly; using cheapest models")
+        trail.add("budget", "downgrade", detail)
         if est(order) > left:
             trail.add("budget", "rejected", "est $%.5f > remaining $%.5f" % (est(order), left)); trail.flush()
             return jsonify(status="BUDGET_EXCEEDED", message="AI budget exhausted. Raise budget or shorten input.", remaining=round(left, 5)), 402
@@ -286,7 +299,8 @@ def api_analyze():
         return jsonify(status="FAILED", message=str(e), trail=trail.view()), 502
     diff = compare(a, b)
     verdict, reasons = policy(a, declared, diff, mismatch, injected, trail)
-    details = dict(analysis=a, verification=b, models=used, disagreements=diff, reasons=reasons, chunks=n,
+    details = dict(analysis=a, verification=b, models=used, requested_model=preferred_model or None,
+                   disagreements=diff, reasons=reasons, chunks=n,
                    audio_similarity=mismatch, injection_detected=injected, cost=round(cost, 6), prompt_version=PROMPT_VERSION)
     c = db()
     try:
